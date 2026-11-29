@@ -12,6 +12,9 @@ web    LoadBalancer   10.96.12.34    <pending>     80:31331/TCP
 Service its IP, and what the traffic actually does on the way in and out of the cluster.
 Every manifest and every output here comes from a real run on a 3-node kind cluster.
 
+**Website:** <https://infra-ops-lab.github.io/metallb-lab/>, with an
+[interactive traffic flow](docs/flow.html) you can step through (Cluster, Local, node failure).
+
 ## How traffic flows
 
 ![MetalLB traffic flow with externalTrafficPolicy Cluster](docs/traffic-cluster.svg)
@@ -167,6 +170,9 @@ manifests/02-app.yaml         2-replica whoami app, spread across nodes
 manifests/03-services.yaml    the four ways + a Local-policy Service
 scripts/check.sh              curl every VIP from outside, show ARP owners, optional failover test
 scripts/make_svgs.py          regenerates the animated diagrams in docs/
+scripts/readme_to_index.sh    builds the website home page from this README
+docs/flow.html                interactive traffic flow (website)
+mkdocs.yml, .github/          website build, published to GitHub Pages
 ```
 
 Clean up: `kind delete cluster --name lb-lab`

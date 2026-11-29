@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MetalLB on Bare Metal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; the animated traffic diagram runs wider as the hero, then short sections with YAML from a real run. */
+:root {
+  --bg: #EDF1F5; --surface: #FFFFFF; --ink: #132033; --muted: #556378; --line: #C9D2DE; --code: #F5F7FA;
+  --req: #2563D9; --rep: #0E8F6A; --arp: #B8740A; --bad: #C93A55; --node: #F7F9FC; --chip: #E3E9F1;
+  --accent: #2563D9; --on: #FFFFFF;
+  --display: "Instrument Sans", "Avenir Next", "Segoe UI", sans-serif;
+  --body: "Inter", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0D131D; --surface: #151D2A; --ink: #E4E9F1; --muted: #98A4B7; --line: #2C384B; --code: #101823;
+  --req: #6A9BFF; --rep: #3CCB9C; --arp: #E8A940; --bad: #F06A82; --node: #1A2433; --chip: #243044;
+  --accent: #6A9BFF; --on: #0D131D; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0D131D; --surface: #151D2A; --ink: #E4E9F1; --muted: #98A4B7; --line: #2C384B; --code: #101823;
+  --req: #6A9BFF; --rep: #3CCB9C; --arp: #E8A940; --bad: #F06A82; --node: #1A2433; --chip: #243044;
+  --accent: #6A9BFF; --on: #0D131D; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 16px/1.65 var(--body); margin: 0 }
+.wrap { max-width: 1000px; margin: 0 auto; padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 44px }
+.col { max-width: 680px; margin: 0 auto; width: 100%; min-width: 0; display: grid; gap: 14px }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.15 }
+h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; letter-spacing: -0.01em }
+h2 { font-size: 1.55rem; font-weight: 600 }
+h3 { font-size: 1.1rem; font-weight: 600 }
+p { margin: 0 }
+.eyebrow { font: 500 .78rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.lede { font-size: 1.12rem; color: var(--muted) }
+code { font-family: var(--mono); font-size: .88em; background: var(--chip); padding: 1px 5px; border-radius: 4px }
+pre { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px;
+  overflow-x: auto; font: 13.5px/1.55 var(--mono) }
+pre code { background: none; padding: 0; font-size: inherit }
+.k { color: var(--req) } .v { color: var(--rep) } .c { color: var(--muted) } .hl { color: var(--arp); font-weight: 500 }
+.out { border-style: dashed }
+.out::before { content: "real output"; display: block; font: 500 .7rem/1 var(--mono); letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 8px }
+
+/* Hero diagram */
+.fig { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 14px; min-width: 0 }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between }
+.seg { display: flex; flex-wrap: wrap; gap: 6px }
+button { font: 500 .88rem/1 var(--body); color: var(--ink); background: var(--chip); border: 1px solid transparent;
+  border-radius: 999px; padding: 9px 14px; cursor: pointer }
+button[aria-pressed="true"] { background: var(--accent); color: var(--on) }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.svgbox { overflow-x: auto }
+svg.net { display: block; width: 100%; min-width: 640px; height: auto }
+.caption { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; min-height: 3.4em }
+.caption .n { font: 600 .8rem/1 var(--mono); background: var(--chip); border-radius: 999px; padding: 7px 10px; white-space: nowrap }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: .84rem; color: var(--muted) }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px }
+
+/* SVG styling */
+.net text { font-family: var(--body); fill: var(--ink) }
+.net .t-sm { font-size: 12px; fill: var(--muted) }
+.net .t-mono { font-family: var(--mono); font-size: 12px; fill: var(--muted) }
+.net .t-h { font-family: var(--display); font-weight: 600; font-size: 15px }
+.net .frame { fill: none; stroke: var(--line); stroke-dasharray: 5 5 }
+.net .box { fill: var(--node); stroke: var(--line) }
+.net .chipr { fill: var(--chip) }
+.net .wire { stroke: var(--line); stroke-width: 2; fill: none }
+.net .pod { fill: var(--rep); fill-opacity: .16; stroke: var(--rep) }
+.net .vip rect { fill: var(--arp) } .net .vip text { fill: var(--on); font-family: var(--mono); font-size: 12px; font-weight: 500 }
+.net .down .box { stroke: var(--bad); stroke-width: 2 }
+.net .xmark { stroke: var(--bad); stroke-width: 4; opacity: 0 }
+.net .down .xmark { opacity: 1 }
+.net .tag rect { stroke: none }
+.net .tag text { font-family: var(--mono); font-size: 11.5px; fill: var(--on) }
+.net .ttl { font-family: var(--mono); font-size: 12px; fill: var(--muted) }
+
+/* Sections */
+.ways { display: grid; gap: 18px }
+.way { display: grid; gap: 10px; min-width: 0 }
+.way .head { display: flex; gap: 10px; align-items: baseline }
+.way .num { font: 600 .82rem/1 var(--mono); color: var(--accent) }
+table { border-collapse: collapse; width: 100%; font-size: .92rem }
+.tbl { overflow-x: auto }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font-family: var(--display); font-weight: 600 }
+td code { white-space: nowrap }
+ul.tight { margin: 0; padding-left: 1.2em; display: grid; gap: 8px }
+.post { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 12px }
+.post pre { white-space: pre-wrap; font: 14px/1.6 var(--body); background: none; border: 0; padding: 0 }
+.post .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+.meta a { color: var(--accent) }
+.meta { font: .8rem/1.5 var(--mono); color: var(--muted) }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="col">
+    <span class="eyebrow">Kubernetes networking · bare metal</span>
+    <h1>Your LoadBalancer is stuck on &lt;pending&gt;. Here is why, and how MetalLB fixes it.</h1>
+    <p class="lede">On a cloud cluster, a <code>type: LoadBalancer</code> Service gets an external IP from the cloud provider. On your own servers there is no provider, so nothing hands out an IP. MetalLB fills that gap.</p>
+  </header>
+
+  <figure class="fig" id="fig" aria-label="Animated traffic flow through MetalLB">
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Scenario">
+        <button type="button" id="m-cluster" data-mode="cluster" aria-pressed="true">Default (Cluster)</button>
+        <button type="button" id="m-local" data-mode="local" aria-pressed="false">Local policy</button>
+        <button type="button" id="m-fail" data-mode="fail" aria-pressed="false">Node failure</button>
+      </div>
+      <button type="button" id="play" aria-pressed="false">Pause</button>
+    </div>
+    <div class="svgbox">
+      <svg class="net" id="net" viewBox="0 0 960 500" role="img" aria-labelledby="cap-text">
+        <defs>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+        </defs>
+        <!-- client + switch -->
+        <rect class="box" x="20" y="200" width="160" height="100" rx="10"/>
+        <text class="t-h" x="40" y="232">Client</text>
+        <text class="t-mono" x="40" y="254">172.18.0.2</text>
+        <text class="t-sm" x="40" y="276">outside the cluster</text>
+        <rect class="box" x="250" y="222" width="130" height="56" rx="10"/>
+        <text class="t-h" x="268" y="246">L2 network</text>
+        <text class="t-sm" x="268" y="266">same subnet</text>
+        <path class="wire" d="M180 250 H250"/>
+        <path class="wire" d="M380 250 C 420 250, 420 115, 470 115"/>
+        <path class="wire" d="M380 250 H470"/>
+        <path class="wire" d="M380 250 C 420 250, 420 405, 470 405"/>
+        <!-- cluster frame -->
+        <rect class="frame" x="440" y="14" width="506" height="472" rx="14"/>
+        <text class="ttl" x="458" y="36">kubernetes cluster · MetalLB L2 mode</text>
+        <path class="wire" d="M915 115 V405" stroke-dasharray="4 4"/>
+        <text class="t-sm" x="0" y="0" transform="translate(936 300) rotate(-90)">pod network</text>
+        <!-- nodes -->
+        <g id="n1"><rect class="box" x="470" y="50" width="445" height="130" rx="10"/>
+          <text class="t-h" x="490" y="78">worker-1</text><text class="t-mono" x="572" y="78">172.18.0.9</text>
+          <rect class="chipr" x="490" y="100" width="100" height="40" rx="8"/><text x="506" y="125" font-size="13">speaker</text>
+          <rect class="chipr" x="606" y="100" width="116" height="40" rx="8"/><text x="620" y="125" font-size="13">kube-proxy</text>
+          <rect class="pod" x="740" y="96" width="150" height="48" rx="8"/><text x="754" y="117" font-size="13">pod web</text><text class="t-mono" x="754" y="134">10.244.1.3</text>
+          <path class="xmark" d="M480 60 L905 170 M905 60 L480 170"/></g>
+        <g id="n2"><rect class="box" x="470" y="195" width="445" height="130" rx="10"/>
+          <text class="t-h" x="490" y="223">worker-2</text><text class="t-mono" x="572" y="223">172.18.0.10</text>
+          <rect class="chipr" x="490" y="245" width="100" height="40" rx="8"/><text x="506" y="270" font-size="13">speaker</text>
+          <rect class="chipr" x="606" y="245" width="116" height="40" rx="8"/><text x="620" y="270" font-size="13">kube-proxy</text>
+          <rect class="pod" x="740" y="241" width="150" height="48" rx="8"/><text x="754" y="262" font-size="13">pod web</text><text class="t-mono" x="754" y="279">10.244.2.2</text>
+          <path class="xmark" d="M480 205 L905 315 M905 205 L480 315"/></g>
+        <g id="n3"><rect class="box" x="470" y="340" width="445" height="130" rx="10"/>
+          <text class="t-h" x="490" y="368">control-plane</text><text class="t-mono" x="608" y="368">172.18.0.8</text>
+          <rect class="chipr" x="490" y="390" width="100" height="40" rx="8"/><text x="506" y="415" font-size="13">speaker</text>
+          <rect class="chipr" x="606" y="390" width="116" height="40" rx="8"/><text x="620" y="415" font-size="13">kube-proxy</text>
+          <text class="t-sm" x="742" y="415">no app pod here</text></g>
+        <!-- VIP badge -->
+        <g class="vip" id="vip" transform="translate(760 58)"><rect width="140" height="26" rx="13"/><text id="vipt" x="70" y="17" text-anchor="middle">172.18.255.200</text></g>
+        <g id="fx"></g>
+      </svg>
+    </div>
+    <div class="caption" aria-live="polite"><span class="n" id="cap-n">1 / 6</span><p id="cap-text">Starting…</p></div>
+    <div class="legend"><span><i style="background:var(--arp)"></i>ARP: who owns the IP</span><span><i style="background:var(--req)"></i>request</span><span><i style="background:var(--rep)"></i>reply</span></div>
+  </figure>
+
+  <section class="col">
+    <h2>What MetalLB actually does</h2>
+    <p>MetalLB runs two small components inside your cluster:</p>
+    <ul class="tight">
+      <li><strong>controller</strong> watches for LoadBalancer Services and picks a free IP from a pool you define.</li>
+      <li><strong>speaker</strong> runs on every node and tells the network where that IP lives. In <strong>L2 mode</strong> one node answers ARP requests for the IP. In <strong>BGP mode</strong> nodes announce routes to your router, which can spread traffic across nodes.</li>
+    </ul>
+    <p>MetalLB only attracts traffic to a node. From there, kube-proxy forwards it to a pod, exactly as it does for a NodePort.</p>
+  </section>
+
+  <section class="col">
+    <h2>Setup: a pool and an advertisement</h2>
+    <p>Pick a range in your node subnet that DHCP will never hand out. I also keep a second pool that is only used when a Service asks for it.</p>
+<pre><code><span class="k">apiVersion</span>: metallb.io/v1beta1
+<span class="k">kind</span>: IPAddressPool
+<span class="k">metadata</span>: { <span class="k">name</span>: general, <span class="k">namespace</span>: metallb-system }
+<span class="k">spec</span>:
+  <span class="k">addresses</span>: [<span class="v">172.18.255.200-172.18.255.220</span>]
+---
+<span class="k">apiVersion</span>: metallb.io/v1beta1
+<span class="k">kind</span>: IPAddressPool
+<span class="k">metadata</span>: { <span class="k">name</span>: reserved, <span class="k">namespace</span>: metallb-system }
+<span class="k">spec</span>:
+  <span class="k">addresses</span>: [<span class="v">172.18.255.240/29</span>]
+  <span class="hl">autoAssign: false</span>        <span class="c"># only used when a Service asks for it</span>
+---
+<span class="k">apiVersion</span>: metallb.io/v1beta1
+<span class="k">kind</span>: L2Advertisement
+<span class="k">metadata</span>: { <span class="k">name</span>: l2, <span class="k">namespace</span>: metallb-system }
+<span class="k">spec</span>:
+  <span class="k">ipAddressPools</span>: [general, reserved]</code></pre>
+  </section>
+
+  <section class="col">
+    <h2>Four ways to give a Service its IP</h2>
+    <div class="ways">
+      <div class="way"><div class="head"><span class="num">1</span><h3>Automatic: next free IP from a pool</h3></div>
+        <p>Nothing extra. Set the type and MetalLB picks an IP from any pool with auto-assign on.</p>
+<pre><code><span class="k">spec</span>:
+  <span class="k">type</span>: <span class="hl">LoadBalancer</span></code></pre></div>
+      <div class="way"><div class="head"><span class="num">2</span><h3>Fixed: you choose the exact IP</h3></div>
+        <p>Use this when DNS or a firewall rule already points at an address. The old <code>spec.loadBalancerIP</code> field is deprecated, so use the annotation.</p>
+<pre><code><span class="k">metadata</span>:
+  <span class="k">annotations</span>:
+    <span class="hl">metallb.io/loadBalancerIPs</span>: <span class="v">172.18.255.210</span></code></pre></div>
+      <div class="way"><div class="head"><span class="num">3</span><h3>From a named pool</h3></div>
+        <p>Let MetalLB pick, but only from one pool. This is how you reach a pool that has <code>autoAssign: false</code>.</p>
+<pre><code><span class="k">metadata</span>:
+  <span class="k">annotations</span>:
+    <span class="hl">metallb.io/address-pool</span>: <span class="v">reserved</span></code></pre></div>
+      <div class="way"><div class="head"><span class="num">4</span><h3>Shared: two Services, one IP</h3></div>
+        <p>Both Services carry the same sharing key and ask for the same IP. Their ports must not overlap.</p>
+<pre><code><span class="k">metadata</span>:
+  <span class="k">annotations</span>:
+    <span class="hl">metallb.io/allow-shared-ip</span>: <span class="v">web-shared</span>
+    <span class="hl">metallb.io/loadBalancerIPs</span>: <span class="v">172.18.255.215</span></code></pre></div>
+    </div>
+    <p>Result on a 3-node cluster:</p>
+<pre class="out"><code>$ kubectl get svc
+NAME           TYPE           EXTERNAL-IP      PORT(S)
+web-auto       LoadBalancer   172.18.255.200   80:31331/TCP
+web-fixed      LoadBalancer   172.18.255.210   80:32373/TCP
+web-reserved   LoadBalancer   172.18.255.240   80:31302/TCP
+web-http       LoadBalancer   172.18.255.215   8080:32593/TCP
+web-alt        LoadBalancer   172.18.255.215   9090:32180/TCP</code></pre>
+  </section>
+
+  <section class="col">
+    <h2>Cluster or Local: who sees the client IP?</h2>
+    <p><code>externalTrafficPolicy</code> decides whether traffic may hop to another node. Use the buttons on the diagram above to see both paths.</p>
+    <div class="tbl"><table>
+      <thead><tr><th></th><th>Cluster (default)</th><th>Local</th></tr></thead>
+      <tbody>
+        <tr><td>Which pods get traffic</td><td>Any pod, on any node</td><td>Only pods on the node that received it</td></tr>
+        <tr><td>Client IP seen by the pod</td><td>Lost. The pod sees a node IP</td><td>Kept</td></tr>
+        <tr><td>Extra hop</td><td>Possible</td><td>Never</td></tr>
+        <tr><td>Which node announces the IP</td><td>Any healthy node</td><td>Only a node with a ready pod</td></tr>
+      </tbody>
+    </table></div>
+<pre class="out"><code><span class="c"># Cluster: the pod sees worker-1's IP, not the client</span>
+Hostname: web-5b8b4c4497-rjmb2
+RemoteAddr: <span class="hl">172.18.0.9</span>:23198
+
+<span class="c"># Local: the pod sees the real client</span>
+Hostname: web-5b8b4c4497-phzxs
+RemoteAddr: <span class="hl">172.18.0.2</span>:44398</code></pre>
+  </section>
+
+  <section class="col">
+    <h2>Things to know before production</h2>
+    <ul class="tight">
+      <li><strong>L2 mode gives failover, not node load balancing.</strong> One node owns each IP and carries all of its incoming traffic. If you need traffic spread across nodes, use BGP mode with your router.</li>
+      <li><strong>Failover takes a moment.</strong> When I stopped the node that owned the IP, another node took it over in about one second. A hard crash takes longer, because the cluster first has to notice the node is gone. Clients also have to pick up the new ARP entry.</li>
+      <li><strong>kube-proxy in IPVS mode</strong> needs <code>strictARP: true</code>, or every node answers ARP for the IP.</li>
+      <li><strong>Keep the pool out of DHCP</strong> and inside the subnet your nodes live on. L2 mode cannot announce an IP across a router.</li>
+    </ul>
+  </section>
+
+
+  <footer class="col"><p class="meta"><a href="./">Back to the full walkthrough</a> · Tested on kind v1.36.1 (3 nodes) with MetalLB v0.15.2 in L2 mode. All outputs come from that run.</p></footer>
+</div>
+
+<script>
+(() => {
+  const NS = "http://www.w3.org/2000/svg";
+  const fx = document.getElementById("fx");
+  const vip = document.getElementById("vip"), vipt = document.getElementById("vipt");
+  const capN = document.getElementById("cap-n"), capT = document.getElementById("cap-text");
+  const n1 = document.getElementById("n1");
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  // Anchor points
+  const P = {
+    client: [180, 250], sw: [315, 250], swR: [380, 250],
+    in1: [470, 115], in2: [470, 250], in3: [470, 405],
+    sp1: [540, 120], sp2: [540, 265], sp3: [540, 410],
+    kp1: [664, 120], kp2: [664, 265],
+    pod1: [815, 120], pod2: [815, 265],
+    bus1: [915, 120], bus2: [915, 265]
+  };
+  const curve = (a, b, c, d) => { const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16, u = 1 - t;
+    pts.push([u*u*u*a[0] + 3*u*u*t*b[0] + 3*u*t*t*c[0] + t*t*t*d[0], u*u*u*a[1] + 3*u*u*t*b[1] + 3*u*t*t*c[1] + t*t*t*d[1]]); } return pts; };
+  const toNode = n => n === 1 ? curve(P.swR, [420,250], [420,115], P.in1) : n === 3 ? curve(P.swR, [420,250], [420,405], P.in3) : [P.swR, P.in2];
+  const route = (...segs) => segs.flat();
+  const rev = pts => pts.slice().reverse();
+
+  const cin = n => route([P.client, P.sw], toNode(n));
+  const R = {
+    arp1: route(cin(1), [P.sp1]), arp2: route(cin(2), [P.sp2]), arp3: route(cin(3), [P.sp3]),
+    req1: route(cin(1), [P.kp1]), req2: route(cin(2), [P.kp2]),
+    hop12: [P.kp1, [760, 120], [760, 160], [915, 160], P.bus2, [890, 265], P.pod2],
+    local1: [P.kp1, P.pod1], local2: [P.kp2, P.pod2]
+  };
+
+  const VIPS = { cluster: "172.18.255.200", local: "172.18.255.201", fail: "172.18.255.200" };
+  const VIP_POS = { 1: [760, 58], 2: [760, 203] };
+
+  // Each scenario is a list of steps: {say, moves:[{path, color, label, dur}], before()}
+  const S = {
+    cluster: [
+      { say: "The client wants 172.18.255.200. It asks the whole L2 network: who has this IP?", moves: [
+        { p: R.arp1, c: "--arp", l: "ARP who-has .200" }, { p: R.arp2, c: "--arp" }, { p: R.arp3, c: "--arp" }] },
+      { say: "Only the speaker on worker-1 owns the IP, so only worker-1 answers with its MAC address.", moves: [
+        { p: rev(R.arp1), c: "--arp", l: ".200 is at 9e:7a:fb…" }] },
+      { say: "The request goes to worker-1. MetalLB's job ends here. kube-proxy takes over.", moves: [
+        { p: R.req1, c: "--req", l: "src 172.18.0.2 → .200:80" }] },
+      { say: "kube-proxy picks any ready pod, here the one on worker-2. It rewrites the source to worker-1's IP so the reply comes back the same way.", moves: [
+        { p: R.hop12, c: "--req", l: "src 172.18.0.9 (SNAT)" }] },
+      { say: "The pod replies to worker-1. The pod never saw the real client IP.", moves: [
+        { p: rev(R.hop12), c: "--rep", l: "reply → 172.18.0.9" }] },
+      { say: "worker-1 undoes the address rewrite and sends the reply back to the client from the VIP.", moves: [
+        { p: rev(R.req1), c: "--rep", l: ".200 → 172.18.0.2" }] }
+    ],
+    local: [
+      { say: "With externalTrafficPolicy: Local, only a node that runs a ready pod may announce the IP.", moves: [
+        { p: R.arp1, c: "--arp", l: "ARP who-has .201" }, { p: R.arp2, c: "--arp" }, { p: R.arp3, c: "--arp" }] },
+      { say: "Both workers run a pod, so either may own the IP. worker-1 wins and answers. The control-plane node has no pod, so it is never picked.", moves: [
+        { p: rev(R.arp1), c: "--arp", l: ".201 is at 9e:7a:fb…" }] },
+      { say: "The request arrives at worker-1.", moves: [
+        { p: R.req1, c: "--req", l: "src 172.18.0.2 → .201:80" }] },
+      { say: "kube-proxy only uses the pod on this same node. No hop, no source rewrite.", moves: [
+        { p: R.local1, c: "--req", l: "src 172.18.0.2 kept" }] },
+      { say: "The pod sees the real client IP, 172.18.0.2, and replies.", moves: [
+        { p: rev(R.local1), c: "--rep", l: "reply → 172.18.0.2" }] },
+      { say: "The reply goes straight back to the client.", moves: [
+        { p: rev(R.req1), c: "--rep", l: ".201 → 172.18.0.2" }] }
+    ],
+    fail: [
+      { say: "Normal state: worker-1 owns 172.18.255.200 and traffic flows through it.", moves: [
+        { p: R.req1, c: "--req", l: "src 172.18.0.2 → .200:80" }] },
+      { say: "worker-1 goes down. Traffic sent to its MAC address now goes nowhere.", down: true, moves: [
+        { p: R.req1.slice(0, -3), c: "--bad", l: "no answer" }] },
+      { say: "The speakers notice worker-1 is gone and elect a new owner: worker-2.", down: true, moveVip: 2, moves: [] },
+      { say: "worker-2 sends a gratuitous ARP: .200 now lives at my MAC. The client updates its ARP table.", down: true, moves: [
+        { p: rev(route(cin(2), [P.sp2])), c: "--arp", l: ".200 is at 22:02:df…" }] },
+      { say: "New requests go to worker-2 and reach its pod.", down: true, moves: [
+        { p: route(R.req2, [P.pod2]), c: "--req", l: "src 172.18.0.2 → .200:80" }] },
+      { say: "Replies flow again. In my test the switch-over took about one second after a clean stop.", down: true, moves: [
+        { p: rev(route(R.req2, [P.pod2])), c: "--rep", l: ".200 → 172.18.0.2" }] }
+    ]
+  };
+
+  const lens = pts => { const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i-1] + Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1])); return L; };
+  const at = (pts, L, t) => { const d = t * L[L.length-1]; let i = 1; while (i < L.length - 1 && L[i] < d) i++;
+    const f = (d - L[i-1]) / ((L[i] - L[i-1]) || 1); return [pts[i-1][0] + (pts[i][0]-pts[i-1][0])*f, pts[i-1][1] + (pts[i][1]-pts[i-1][1])*f]; };
+  const el = (n, a, parent = fx) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); parent.appendChild(e); return e; };
+
+  let mode = "cluster", step = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, raf = 0, t0 = 0, actors = [];
+  const STEP_MS = 2100, HOLD_MS = 700;
+
+  function setVip(n) { const [x, y] = VIP_POS[n]; vip.setAttribute("transform", `translate(${x} ${y})`); }
+  function buildStep() {
+    fx.textContent = ""; actors = [];
+    const s = S[mode][step];
+    capN.textContent = `${step + 1} / ${S[mode].length}`; capT.textContent = s.say;
+    vipt.textContent = VIPS[mode];
+    n1.classList.toggle("down", !!s.down);
+    setVip(mode === "fail" && step >= 2 ? 2 : 1);
+    for (const m of s.moves) {
+      const color = css(m.c);
+      const trail = el("polyline", { points: m.p.map(q => q.join(",")).join(" "), fill: "none", stroke: color, "stroke-width": 2.5, "stroke-opacity": .35, "stroke-linecap": "round", "stroke-linejoin": "round" });
+      const glow = el("circle", { r: 9, fill: color, opacity: .45, filter: "url(#glow)" });
+      const dot = el("circle", { r: 6, fill: color });
+      let tag = null;
+      if (m.l) { tag = el("g", { class: "tag" }); const r = el("rect", { rx: 5, height: 20, fill: color }, tag); const tx = el("text", { x: 8, y: 14 }, tag); tx.textContent = m.l; r.setAttribute("width", tx.getComputedTextLength() + 16); }
+      actors.push({ pts: m.p, L: lens(m.p), dot, glow, tag, trail });
+    }
+    t0 = performance.now(); draw(STEP_MS);
+  }
+  function draw(elapsed) {
+    const t = Math.min(1, elapsed / STEP_MS), e = t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2;
+    for (const a of actors) {
+      const [x, y] = at(a.pts, a.L, e);
+      a.dot.setAttribute("cx", x); a.dot.setAttribute("cy", y); a.glow.setAttribute("cx", x); a.glow.setAttribute("cy", y);
+      if (a.tag) { const w = +a.tag.firstChild.getAttribute("width"); const tx = Math.max(6, Math.min(954 - w, x - w/2)); const ty = y < 40 ? y + 14 : y - 32; a.tag.setAttribute("transform", `translate(${tx} ${ty})`); }
+    }
+  }
+  function tick(now) {
+    const el2 = now - t0; draw(el2);
+    if (el2 > STEP_MS + HOLD_MS) { step = (step + 1) % S[mode].length; buildStep(); }
+    raf = requestAnimationFrame(tick);
+  }
+  function setPlaying(p) { playing = p; const b = document.getElementById("play"); b.textContent = p ? "Pause" : "Play"; b.setAttribute("aria-pressed", String(!p));
+    cancelAnimationFrame(raf); if (p) { t0 = performance.now(); raf = requestAnimationFrame(tick); } }
+  function setMode(m) { mode = m; step = 0;
+    document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+    buildStep(); if (playing) setPlaying(true); }
+
+  document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  document.getElementById("play").addEventListener("click", () => {
+    if (!playing && !matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(true);
+    else if (!playing) { step = (step + 1) % S[mode].length; buildStep(); } else setPlaying(false);
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", buildStep);
+
+  const start = ({ "#local": "local", "#failure": "fail" })[location.hash] || "cluster";
+  setMode(start); setPlaying(playing);
+  if (!playing) { document.getElementById("play").textContent = "Next step"; }
+
+})();
+</script>
+
+</body>
+</html>
