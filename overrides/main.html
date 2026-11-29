@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block extrahead %}
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Kubernetes LoadBalancer on Bare Metal: What Actually Happens to Your Traffic?">
+  <meta property="og:description" content="MetalLB explained with animated traffic flows: the four ways to assign an IP, Cluster vs Local policy, and node failover. Tested on a real cluster.">
+  <meta property="og:image" content="https://infra-ops-lab.github.io/metallb-lab/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="{{ config.site_url }}{{ page.url if page else '' }}">
+  <meta name="twitter:card" content="summary_large_image">
+{% endblock %}

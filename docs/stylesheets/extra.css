@@ -1,0 +1,44 @@
+/* Neon "network operations" look, matching the diagrams. */
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap");
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 222;
+  --md-default-bg-color: #060B17;
+  --md-default-fg-color: #EAF2FFE6;
+  --md-default-fg-color--light: #8FA6CC;
+  --md-primary-fg-color: #0A1328;
+  --md-primary-bg-color: #EAF2FF;
+  --md-accent-fg-color: #FFC531;
+  --md-typeset-a-color: #5DB8FF;
+  --md-code-bg-color: #0A1328;
+  --md-code-fg-color: #D6E4FF;
+  --md-code-hl-keyword-color: #7CC4FF;
+  --md-code-hl-string-color: #34E89E;
+  --md-code-hl-number-color: #FFC531;
+  --md-code-hl-comment-color: #6F86AD;
+  --md-typeset-table-color: #1D3159;
+}
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1C4FD8;
+  --md-accent-fg-color: #E0A100;
+  --md-typeset-a-color: #1C5FE0;
+}
+
+.md-typeset h1, .md-typeset h2, .md-typeset h3, .md-header__title { font-family: "Space Grotesk", var(--md-text-font-family); letter-spacing: -0.01em }
+.md-typeset h1 { font-weight: 700; background: linear-gradient(90deg, #2F8BFF, #8B5CF6); -webkit-background-clip: text; background-clip: text; color: transparent }
+[data-md-color-scheme="slate"] .md-typeset h1 { background-image: linear-gradient(90deg, #EAF2FF, #7CC4FF 55%, #B79BFF) }
+.md-typeset h2 { font-weight: 600 }
+.md-typeset h2::before { content: ""; display: inline-block; width: .55em; height: .55em; border-radius: 50%;
+  background: #3DA5FF; box-shadow: 0 0 10px #3DA5FF; margin-right: .6em; vertical-align: .1em }
+
+[data-md-color-scheme="slate"] .md-header { background: linear-gradient(90deg, #0A1328, #111E44 60%, #22134F); box-shadow: 0 1px 0 #1D3159, 0 0 30px -8px #2F6BFF88 }
+[data-md-color-scheme="default"] .md-header { background: linear-gradient(90deg, #1C4FD8, #5B3FD9) }
+[data-md-color-scheme="slate"] .md-main { background: radial-gradient(900px 500px at 10% 0%, #10224F55, transparent 60%), radial-gradient(700px 500px at 100% 20%, #2A146055, transparent 55%) }
+
+.md-typeset img[src$=".svg"] { border-radius: 14px; box-shadow: 0 0 0 1px #1E3A72, 0 0 40px -10px #1F5BFF88 }
+[data-md-color-scheme="slate"] .md-typeset pre > code { border: 1px solid #1D3159; border-radius: 8px }
+[data-md-color-scheme="slate"] .md-typeset table:not([class]) th { background: #0E1A33; color: #7CC4FF }
+.md-typeset table:not([class]) { border-radius: 10px }
+.md-typeset strong { color: inherit }
+[data-md-color-scheme="slate"] .md-typeset strong { color: #FFFFFF }
+[data-md-color-scheme="slate"] .md-nav__link--active, [data-md-color-scheme="slate"] .md-nav__link:hover { color: #FFC531 }

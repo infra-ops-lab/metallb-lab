@@ -169,7 +169,9 @@ manifests/01-pools.yaml       two IPAddressPools + L2Advertisement
 manifests/02-app.yaml         2-replica whoami app, spread across nodes
 manifests/03-services.yaml    the four ways + a Local-policy Service
 scripts/check.sh              curl every VIP from outside, show ARP owners, optional failover test
+scripts/scene.py              the shared diagram (neon style) used by every animation
 scripts/make_svgs.py          regenerates the animated diagrams in docs/
+scripts/build_flow.py         builds docs/flow.html from the full interactive page
 scripts/readme_to_index.sh    builds the website home page from this README
 docs/flow.html                interactive traffic flow (website)
 mkdocs.yml, .github/          website build, published to GitHub Pages
