@@ -1,4 +1,4 @@
-# LoadBalancer Services on bare-metal Kubernetes with MetalLB
+# Kubernetes LoadBalancer on Bare Metal: What Actually Happens to Your Traffic?
 
 On a cloud cluster, a `type: LoadBalancer` Service gets an external IP from the cloud provider.
 On your own servers there is no provider, so nothing hands out an IP and the Service waits forever:
