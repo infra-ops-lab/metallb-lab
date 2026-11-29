@@ -1,0 +1,69 @@
+# 1. Automatic: MetalLB picks the next free IP from any pool with autoAssign on.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-auto
+spec:
+  type: LoadBalancer
+  selector: {app: web}
+  ports: [{port: 80, targetPort: 80}]
+---
+# 2. Fixed: you choose the exact IP. spec.loadBalancerIP is deprecated; use the annotation.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-fixed
+  annotations:
+    metallb.io/loadBalancerIPs: 172.18.255.210
+spec:
+  type: LoadBalancer
+  selector: {app: web}
+  ports: [{port: 80, targetPort: 80}]
+---
+# 3. From a named pool: the only way to get an IP from a pool with autoAssign: false.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-reserved
+  annotations:
+    metallb.io/address-pool: reserved
+spec:
+  type: LoadBalancer
+  selector: {app: web}
+  ports: [{port: 80, targetPort: 80}]
+---
+# 4. Shared: two Services on one IP. Same sharing key, same IP, ports must not overlap.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-http
+  annotations:
+    metallb.io/allow-shared-ip: web-shared
+    metallb.io/loadBalancerIPs: 172.18.255.215
+spec:
+  type: LoadBalancer
+  selector: {app: web}
+  ports: [{name: http, port: 8080, targetPort: 80}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-alt
+  annotations:
+    metallb.io/allow-shared-ip: web-shared
+    metallb.io/loadBalancerIPs: 172.18.255.215
+spec:
+  type: LoadBalancer
+  selector: {app: web}
+  ports: [{name: alt, port: 9090, targetPort: 80}]
+---
+# Local traffic policy: keeps the client IP, only nodes with a ready pod announce the IP.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-local
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: {app: web}
+  ports: [{port: 80, targetPort: 80}]
